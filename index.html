@@ -1,50 +1,110 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Lưu & sửa văn bản (Firebase)</title>
-<script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-database-compat.js"></script>
-<style>
-body { font-family: system-ui; background:#0f172a; color:#f1f5f9; margin:0; display:grid; place-items:center; height:100vh; }
-main { width:90%; max-width:600px; }
-textarea { width:100%; height:60vh; padding:10px; border:none; border-radius:10px; font-size:16px; background:#1e293b; color:#f1f5f9; resize:none; }
-button { margin-top:10px; padding:10px 20px; font-size:16px; border:none; border-radius:8px; background:#3b82f6; color:#fff; cursor:pointer; }
-button:hover { opacity:0.9; }
-.status { font-size:13px; color:#94a3b8; margin-top:8px; text-align:right; }
-</style>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Lưu & sửa văn bản (Firebase Realtime)</title>
+  <!-- Firebase compat SDK -->
+  <script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.0.1/firebase-database-compat.js"></script>
+  <style>
+    body{font-family:system-ui;background:#0f172a;color:#f1f5f9;margin:0;padding:24px}
+    main{max-width:720px;margin:0 auto}
+    h2{margin:0 0 12px}
+    textarea{width:100%;height:60vh;padding:12px;border-radius:10px;border:1px solid #1f2937;background:#111827;color:#f1f5f9;resize:vertical}
+    .row{display:flex;gap:10px;align-items:center;margin-top:10px}
+    button{padding:10px 16px;border:0;border-radius:8px;background:#3b82f6;color:#fff;cursor:pointer}
+    .pill{margin-left:auto;font-size:12px;color:#94a3b8}
+    pre{background:#0b1220;border:1px solid #1f2937;border-radius:10px;padding:8px;white-space:pre-wrap}
+  </style>
 </head>
 <body>
-<main>
-  <h2>📝 Lưu & Sửa Văn Bản</h2>
-  <textarea id="text"></textarea>
-  <button onclick="save()">💾 Lưu</button>
-  <div class="status" id="status">—</div>
-</main>
+  <main>
+    <h2>📝 Văn bản đồng bộ</h2>
+    <textarea id="text" placeholder="Nhập nội dung..."></textarea>
+    <div class="row">
+      <button id="saveBtn">💾 Lưu</button>
+      <span id="status" class="pill">—</span>
+    </div>
+    <details style="margin-top:12px"><summary>Diagnostics</summary>
+      <pre id="diag">khởi động…</pre>
+    </details>
+  </main>
 
-<script>
-const firebaseConfig = {
-  databaseURL: "https://https://chung12-a134c-default-rtdb.asia-southeast1.firebasedatabase.app/", 
-};
-firebase.initializeApp(firebaseConfig);
-const db = firebase.database();
-const ref = db.ref("sharedText");
+  <script>
+    const diag = (m) => { const el=document.getElementById('diag'); el.textContent += '\\n' + m; console.log(m); };
 
-// tải nội dung realtime
-ref.on("value", snap => {
-  const val = snap.val() || "";
-  if (document.activeElement.id !== "text") {
-    text.value = val;
-  }
-  status.textContent = "Đã đồng bộ";
-});
+    // 🔴 THAY TOÀN BỘ BÊN DƯỚI BẰNG CONFIG BẠN COPY TỪ Firebase (Add app → Web)
+    const firebaseConfig = {
+      apiKey: "PASTE_YOURS",
+      authDomain: "PASTE_YOURS.firebaseapp.com",
+      databaseURL: "https://chung12-a134c-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "PASTE_YOURS",
+      storageBucket: "PASTE_YOURS.appspot.com",
+      messagingSenderId: "PASTE_YOURS",
+      appId: "PASTE_YOURS"
+    };
 
-// lưu nội dung
-function save() {
-  ref.set(text.value);
-  status.textContent = "Đã lưu lúc " + new Date().toLocaleTimeString();
-}
-</script>
+    let db, refShared;
+
+    try {
+      firebase.initializeApp(firebaseConfig);
+      diag('Firebase initialized ✅');
+      db = firebase.database();
+      refShared = db.ref('sharedText');
+      diag('Database reference ready ✅');
+    } catch (e) {
+      diag('Init error: ' + e.message);
+    }
+
+    const $ = (id) => document.getElementById(id);
+    const statusEl = $('status');
+
+    // Tải nội dung realtime
+    if (refShared) {
+      refShared.on('value',
+        (snap) => {
+          const val = snap.val() || '';
+          if (document.activeElement?.id !== 'text') {
+            $('text').value = val;
+          }
+          statusEl.textContent = 'Đã đồng bộ dữ liệu';
+          diag('Value event OK, length=' + val.length);
+        },
+        (err) => {
+          statusEl.textContent = 'Lỗi tải: ' + err?.code;
+          diag('Listener error: ' + (err?.code || err));
+          if (String(err?.code).includes('PERMISSION')) {
+            diag('→ Mở Realtime Database → Rules và đặt tạm:\n{ "rules": { ".read": true, ".write": true } } rồi Publish.');
+          }
+        }
+      );
+    }
+
+    async function save() {
+      try {
+        const content = $('text').value;
+        await refShared.set(content);
+        statusEl.textContent = '💾 Đã lưu lúc ' + new Date().toLocaleTimeString();
+        diag('Saved OK (' + content.length + ' bytes)');
+      } catch (err) {
+        statusEl.textContent = 'Lưu thất bại';
+        diag('Save error: ' + (err?.message || err));
+        if (String(err).includes('PERMISSION')) {
+          diag('→ Kiểm tra Rules Realtime Database (tạm mở .read/.write = true để test).');
+        }
+      }
+    }
+    // để onclick hoạt động trong phạm vi global
+    window.save = save;
+    $('saveBtn').addEventListener('click', save);
+
+    // Ctrl/Cmd + S
+    document.addEventListener('keydown', (e)=>{
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault(); save();
+      }
+    });
+  </script>
 </body>
 </html>
